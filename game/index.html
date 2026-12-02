@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Letterfall — Catch the Rain, Spell the Word</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif;
+    background: #0b1030;
+    color: #fff;
+    overflow: hidden;
+    user-select: none;
+  }
+  #stage {
+    position: relative;
+    width: 1280px; height: 800px;
+    margin: 0 auto;
+    overflow: hidden;
+    background: linear-gradient(180deg, #1b2a6b 0%, #2f6fb2 45%, #7ec8e3 78%, #bfe8d8 100%);
+  }
+  /* scenery */
+  .cloud { position: absolute; background: rgba(255,255,255,.85); border-radius: 40px; opacity: .8; }
+  .cloud::before, .cloud::after { content: ""; position: absolute; background: rgba(255,255,255,.85); border-radius: 50%; }
+  .cloud.c1 { width: 150px; height: 42px; top: 70px; left: 90px; }
+  .cloud.c1::before { width: 70px; height: 70px; top: -32px; left: 22px; }
+  .cloud.c1::after { width: 50px; height: 50px; top: -20px; left: 78px; }
+  .cloud.c2 { width: 110px; height: 34px; top: 150px; right: 140px; }
+  .cloud.c2::before { width: 54px; height: 54px; top: -24px; left: 16px; }
+  .cloud.c2::after { width: 40px; height: 40px; top: -16px; left: 58px; }
+  .cloud.c3 { width: 90px; height: 30px; top: 40px; right: 420px; opacity: .6; }
+  .cloud.c3::before { width: 44px; height: 44px; top: -20px; left: 14px; }
+  .sun { position: absolute; top: 210px; left: 36px; width: 84px; height: 84px; border-radius: 50%;
+    background: radial-gradient(circle, #fff7ae 0%, #ffd94d 55%, rgba(255,217,77,0) 72%); }
+  #ground {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 74px;
+    background: linear-gradient(180deg, #3f9e4d 0%, #2c7a38 100%);
+    border-top: 4px solid #67c26f;
+  }
+  #ground .wave { position: absolute; top: -14px; left: 0; right: 0; height: 14px;
+    background: radial-gradient(circle at 20px 14px, rgba(255,255,255,.35) 8px, transparent 9px);
+    background-size: 60px 14px; }
+  #groundLabel { position: absolute; top: 22px; width: 100%; text-align: center;
+    font-size: 15px; letter-spacing: 3px; color: rgba(255,255,255,.75); font-weight: bold; }
+
+  /* HUD */
+  #hud { position: absolute; top: 0; left: 0; right: 0; height: 64px; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 22px;
+    background: rgba(8, 14, 48, .55); }
+  .hudBox { font-size: 17px; font-weight: bold; text-shadow: 0 2px 3px rgba(0,0,0,.5); }
+  .hudBox .lbl { font-size: 11px; letter-spacing: 2px; color: #9fd8ff; display: block; }
+  #scoreVal { font-size: 26px; color: #ffe066; }
+  #comboVal { font-size: 22px; color: #ff9f43; }
+  #livesVal { font-size: 22px; letter-spacing: 2px; }
+  #livesVal .lost { opacity: .25; }
+  #wordProg { font-size: 17px; }
+
+  /* word slots */
+  #wordBar { position: absolute; top: 78px; left: 0; right: 0; z-index: 15; text-align: center; }
+  #wordLabel { font-size: 13px; letter-spacing: 3px; color: #eaf6ff; text-shadow: 0 2px 4px rgba(0,0,0,.6); }
+  #slots { display: flex; justify-content: center; gap: 10px; margin-top: 8px; }
+  .slot {
+    width: 62px; height: 72px; line-height: 72px; text-align: center;
+    font-size: 44px; font-weight: bold; color: #fff;
+    background: rgba(8, 20, 60, .55); border: 3px solid rgba(255,255,255,.65);
+    border-radius: 12px; text-shadow: 0 2px 4px rgba(0,0,0,.5);
+  }
+  .slot.next { border-color: #ffe066; background: rgba(255, 224, 102, .25); animation: pulse 0.9s infinite alternate; }
+  .slot.filled { background: rgba(46, 160, 90, .75); border-color: #7be495; }
+  .slot.golden { background: rgba(255, 190, 40, .8); border-color: #fff3b0; color: #4a2f00; text-shadow: none; }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.07); } }
+  #nextHint { margin-top: 10px; font-size: 16px; font-weight: bold; color: #ffe066;
+    text-shadow: 0 2px 4px rgba(0,0,0,.6); }
+  #nextHint .key { display: inline-block; background: #ffe066; color: #20305e; border-radius: 6px;
+    padding: 1px 10px; margin: 0 2px; font-size: 18px; }
+
+  /* falling tiles */
+  #field { position: absolute; top: 250px; left: 0; right: 0; bottom: 74px; z-index: 10; overflow: hidden; }
+  .tile {
+    position: absolute; width: 58px; height: 58px; line-height: 58px; text-align: center;
+    font-size: 34px; font-weight: bold; color: #1c2b57; cursor: pointer;
+    background: linear-gradient(180deg, #ffffff 0%, #cfe6ff 100%);
+    border: 3px solid #5b8fd6; border-radius: 12px;
+    box-shadow: 0 4px 10px rgba(0,0,0,.35);
+  }
+  .tile.needed { border-color: #ffe066; box-shadow: 0 0 0 3px rgba(255,224,102,.55), 0 4px 10px rgba(0,0,0,.35); }
+  .tile.golden { background: linear-gradient(180deg, #fff3b0 0%, #ffc93c 100%); border-color: #ff9f1c; color: #5a3200; }
+  .tile.caught { transition: transform .18s, opacity .18s; transform: scale(1.5) rotate(12deg); opacity: 0; }
+  .tile.wrong { animation: shake .3s; border-color: #ff5d5d; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  .splash {
+    position: absolute; width: 70px; height: 26px; border-radius: 50%;
+    border: 3px solid rgba(255,255,255,.9); background: rgba(255,255,255,.25);
+    animation: splashFade .5s forwards; z-index: 11; pointer-events: none;
+  }
+  @keyframes splashFade { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+  .floatText {
+    position: absolute; z-index: 30; font-size: 26px; font-weight: bold; color: #ffe066;
+    text-shadow: 0 2px 4px rgba(0,0,0,.7); animation: floatUp 1s forwards; pointer-events: none;
+  }
+  .floatText.bad { color: #ff7b7b; }
+  @keyframes floatUp { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-46px); opacity: 0; } }
+
+  /* overlays */
+  .overlay { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+    background: rgba(6, 10, 36, .62); }
+  .panel { width: 760px; max-height: 760px; overflow: auto; background: linear-gradient(180deg, #16235c, #0d1640);
+    border: 3px solid #4d7dd6; border-radius: 20px; padding: 30px 38px; text-align: center;
+    box-shadow: 0 18px 50px rgba(0,0,0,.6); }
+  .panel h1 { font-size: 58px; letter-spacing: 4px; color: #ffe066; text-shadow: 0 4px 0 #b8860b, 0 8px 18px rgba(0,0,0,.5); }
+  .panel h1 .drop { color: #7ec8ff; }
+  .panel h2 { font-size: 30px; color: #ffe066; margin-bottom: 10px; }
+  .tagline { font-size: 19px; color: #cfe6ff; margin: 8px 0 18px; }
+  .howto { text-align: left; margin: 0 auto 18px; width: 620px; font-size: 17px; line-height: 1.55; }
+  .howto li { margin: 9px 0; list-style: none; }
+  .howto .n { display: inline-block; width: 28px; height: 28px; line-height: 28px; text-align: center;
+    background: #ffe066; color: #20305e; border-radius: 50%; font-weight: bold; margin-right: 8px; }
+  .howto b { color: #ffe066; }
+  .btn { display: inline-block; font-size: 24px; font-weight: bold; color: #20305e; background: #ffe066;
+    border: none; border-radius: 12px; padding: 14px 42px; cursor: pointer; margin-top: 6px;
+    box-shadow: 0 5px 0 #b8860b; }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #b8860b; }
+  .keys { font-size: 14px; color: #9fb8e8; margin-top: 16px; line-height: 1.7; }
+  .keys b { color: #d6e6ff; }
+  .stats { display: flex; justify-content: center; gap: 34px; margin: 16px 0 6px; }
+  .stats .stat .v { font-size: 34px; font-weight: bold; color: #ffe066; }
+  .stats .stat .k { font-size: 13px; letter-spacing: 2px; color: #9fd8ff; }
+  #banner { position: absolute; top: 330px; left: 0; right: 0; z-index: 35; text-align: center; pointer-events: none; }
+  #bannerText { display: inline-block; font-size: 44px; font-weight: bold; color: #ffe066;
+    background: rgba(8, 20, 60, .8); border: 3px solid #ffe066; border-radius: 16px; padding: 14px 34px;
+    text-shadow: 0 3px 6px rgba(0,0,0,.6); }
+  #bannerSub { margin-top: 10px; font-size: 20px; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.7); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="sun"></div>
+  <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>
+  <div id="field"></div>
+  <div id="ground"><div class="wave"></div><div id="groundLabel">DON'T LET A NEEDED LETTER SPLASH</div></div>
+
+  <div id="hud">
+    <div class="hudBox"><span class="lbl">SCORE</span><span id="scoreVal">0</span></div>
+    <div class="hudBox"><span class="lbl">COMBO</span><span id="comboVal">×1</span></div>
+    <div class="hudBox"><span class="lbl">WORD</span><span id="wordProg">– / 12</span></div>
+    <div class="hudBox"><span class="lbl">LEVEL</span><span id="levelVal">1</span></div>
+    <div class="hudBox"><span class="lbl">LIVES</span><span id="livesVal">♥♥♥</span></div>
+    <div class="hudBox"><button id="muteBtn" title="Mute / unmute" style="font-size:22px;background:none;border:none;cursor:pointer;">🔊</button></div>
+  </div>
+
+  <div id="wordBar">
+    <div id="wordLabel">CATCH THE LETTERS IN ORDER</div>
+    <div id="slots"></div>
+    <div id="nextHint"></div>
+  </div>
+
+  <div id="banner" class="hidden"><div id="bannerText"></div><div id="bannerSub"></div></div>
+
+  <div id="titleOverlay" class="overlay">
+    <div class="panel">
+      <h1>LETTER<span class="drop">FALL</span></h1>
+      <div class="tagline">Words are raining. Catch each word's letters <b>in order</b> before they splash.</div>
+      <ol class="howto">
+        <li><span class="n">1</span><b>Watch the word</b> at the top — its next letter glows gold.</li>
+        <li><span class="n">2</span><b>Type the letter</b> on your keyboard, or <b>click the falling tile</b> — only the next letter counts.</li>
+        <li><span class="n">3</span><b>Don't let a needed letter splash</b> on the ground: each splash costs a life. Decoy letters are free to splash.</li>
+        <li><span class="n">4</span><b>Chain catches</b> to grow your combo multiplier. Golden tiles score double. 12 words — rain gets faster every 3 words.</li>
+      </ol>
+      <button class="btn" id="startBtn">▶ &nbsp;START RAINING</button>
+      <div class="keys"><b>Keyboard:</b> A–Z to catch &nbsp;·&nbsp; <b>Esc</b> pause &nbsp;·&nbsp; <b>Enter</b> start / restart<br>
+      <b>Mouse:</b> click a falling tile to catch it &nbsp;·&nbsp; 🔊 button mutes &nbsp;·&nbsp; 3 lives &nbsp;·&nbsp; 12 words &nbsp;·&nbsp; no sign-up, no network</div>
+    </div>
+  </div>
+
+  <div id="endOverlay" class="overlay hidden">
+    <div class="panel">
+      <h2 id="endTitle">GAME OVER</h2>
+      <div class="tagline" id="endTag">The rain won this time.</div>
+      <div class="stats">
+        <div class="stat"><div class="v" id="endScore">0</div><div class="k">SCORE</div></div>
+        <div class="stat"><div class="v" id="endWords">0/12</div><div class="k">WORDS</div></div>
+        <div class="stat"><div class="v" id="endCombo">×1</div><div class="k">BEST COMBO</div></div>
+        <div class="stat"><div class="v" id="endAcc">0%</div><div class="k">ACCURACY</div></div>
+      </div>
+      <button class="btn" id="againBtn">↻ &nbsp;PLAY AGAIN</button>
+      <div class="keys">Press <b>Enter</b> or the button to restart &nbsp;·&nbsp; How many words can you catch before the rain wins?</div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* LETTERFALL — an original word game.
+   Twist: the word rains down letter by letter. Catch each word's letters
+   IN ORDER (type or click) before a needed letter splashes on the ground. */
+window.__errors = [];
+window.addEventListener('error', (e) => window.__errors.push(String(e.message || e.error)));
+
+const $ = (id) => document.getElementById(id);
+const FIELD_W = 1280, FIELD_H = 476; // #field box (800 - 250 top - 74 ground)
+const GROUND_Y = FIELD_H - 58;
+const FIELD_TOP = 250; // stage offset of #field, for floatText coords
+
+// --- word lists: common English words, written for this game ---
+const TIERS = [
+  ["SUN","SKY","SEA","FOX","EGG","ICE","MAP","BUS","DOG","PIG","HAT","ANT","BEE","OWL","PIE","CUP","BOX","CAT","TOP","RED"],
+  ["RAIN","WIND","STAR","MOON","FISH","BIRD","TREE","ROCK","SAND","SNOW","FIRE","BOOK","SONG","GAME","PLAY","JUMP","GOLD","MILK","CAKE","SHIP"],
+  ["APPLE","CLOUD","STORM","RIVER","OCEAN","MUSIC","LIGHT","DANCE","HEART","BRAIN","MAGIC","PIANO","TIGER","EAGLE","MOUSE","HOUSE","WATER","EARTH","CANDY","PIZZA"],
+  ["RAINBOW","MYSTERY","JOURNEY","CAPTAIN","DIAMOND","PENGUIN","VOLCANO","LANTERN","TREASURE","SUNSHINE","MOUNTAIN","BUTTERFLY"]
+];
+const TOTAL_WORDS = 12;
+
+// --- seeded rng (for deterministic screenshot scenes) ---
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const params = new URLSearchParams(location.search);
+const seed = Number(params.get('seed') || 7);
+let rng = mulberry32(seed);
+function pick(arr) { return arr[Math.floor(rng() * arr.length)]; }
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// --- audio (synthesised, no files, no network) ---
+let audioCtx = null, muted = false;
+function beep(freq, dur, type, vol) {
+  if (muted) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.12, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (e) { /* audio unavailable: game still plays */ }
+}
+const sfx = {
+  catch: (gold) => { beep(gold ? 880 : 660, 0.12, 'sine', 0.14); setTimeout(() => beep(gold ? 1320 : 990, 0.1, 'sine', 0.1), 50); },
+  wrong: () => beep(160, 0.18, 'square', 0.06),
+  splash: () => beep(90, 0.3, 'sawtooth', 0.08),
+  word: () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.16, 'triangle', 0.12), i * 90)); },
+  over: () => { [392, 330, 262, 196].forEach((f, i) => setTimeout(() => beep(f, 0.25, 'triangle', 0.1), i * 140)); },
+};
+
+// --- state ---
+const S = {
+  state: 'title', // title | playing | worddone | over | win
+  words: [], wordIdx: 0, word: '', caught: 0,
+  tiles: [], score: 0, combo: 0, bestCombo: 0, lives: 3,
+  attempts: 0, hits: 0, spawnTimer: 0, lastTs: 0,
+  bannerTimer: 0, frozen: false,
+};
+const level = () => Math.floor(S.wordIdx / 3) + 1;
+const fallSpeed = () => 62 + level() * 13; // px/s
+const spawnInterval = () => Math.max(480, 980 - level() * 70);
+const mult = () => Math.min(1 + Math.floor(S.combo / 4), 5);
+
+function buildWordList() {
+  const list = [];
+  for (const tier of TIERS) list.push(...shuffle([...tier]).slice(0, 3));
+  return list;
+}
+function nextNeeded() { return S.word[S.caught] || null; }
+
+function renderSlots() {
+  const box = $('slots'); box.innerHTML = '';
+  for (let i = 0; i < S.word.length; i++) {
+    const d = document.createElement('div');
+    d.className = 'slot' + (i < S.caught ? ' filled' : '') + (i === S.caught ? ' next' : '');
+    d.textContent = i < S.caught ? S.word[i] : '';
+    box.appendChild(d);
+  }
+  const n = nextNeeded();
+  $('nextHint').innerHTML = n
+    ? 'NEXT LETTER: <span class="key">' + n + '</span> &nbsp;— type it or click its tile'
+    : '';
+}
+function renderHud() {
+  $('scoreVal').textContent = S.score;
+  $('comboVal').textContent = '×' + mult();
+  $('wordProg').textContent = Math.min(S.wordIdx + 1, TOTAL_WORDS) + ' / ' + TOTAL_WORDS;
+  $('levelVal').textContent = level();
+  let hearts = '';
+  for (let i = 0; i < 3; i++) hearts += '<span class="' + (i < S.lives ? '' : 'lost') + '">♥</span>';
+  $('livesVal').innerHTML = hearts;
+}
+function floatText(x, y, txt, bad) {
+  const el = document.createElement('div');
+  el.className = 'floatText' + (bad ? ' bad' : '');
+  el.textContent = txt;
+  el.style.left = (x - 20) + 'px'; el.style.top = y + 'px';
+  $('stage').appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+}
+function showBanner(txt, sub, ms) {
+  $('bannerText').textContent = txt;
+  $('bannerSub').textContent = sub || '';
+  $('banner').classList.remove('hidden');
+  S.bannerTimer = ms;
+}
+function hideBanner() { $('banner').classList.add('hidden'); }
+
+function spawnTile(forcedLetter, forcedX, forcedY, forcedGolden) {
+  const need = nextNeeded();
+  const fallingHasNeed = S.tiles.some(t => t.letter === need);
+  let letter, golden = false;
+  if (forcedLetter) { letter = forcedLetter; golden = !!forcedGolden; }
+  else if (need && !fallingHasNeed && rng() < 0.68) { letter = need; golden = rng() < 0.16; }
+  else {
+    const pool = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').filter(c => c !== need);
+    letter = pick(pool);
+  }
+  const el = document.createElement('div');
+  el.className = 'tile' + (letter === need ? ' needed' : '') + (golden ? ' golden' : '');
+  el.textContent = letter + (golden ? '★' : '');
+  el.style.fontSize = golden ? '28px' : '34px';
+  const x = forcedX !== undefined ? forcedX : 20 + Math.floor(rng() * (FIELD_W - 100));
+  const y = forcedY !== undefined ? forcedY : -60;
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  const tile = { letter, golden, x, y, speed: fallSpeed() * (0.9 + rng() * 0.25), el };
+  el.addEventListener('click', () => tryCatch(tile, true));
+  $('field').appendChild(el);
+  S.tiles.push(tile);
+  return tile;
+}
+function removeTile(tile) {
+  const i = S.tiles.indexOf(tile);
+  if (i >= 0) S.tiles.splice(i, 1);
+  tile.el.remove();
+}
+function splashAt(x) {
+  const s = document.createElement('div');
+  s.className = 'splash';
+  s.style.left = (x - 6) + 'px'; s.style.top = (GROUND_Y - 4) + 'px';
+  $('field').appendChild(s);
+  setTimeout(() => s.remove(), 550);
+}
+
+function tryCatch(tile, byClick) {
+  if (S.state !== 'playing') return;
+  const need = nextNeeded();
+  if (!need) return;
+  S.attempts++;
+  if (tile.letter === need) {
+    S.hits++;
+    const pts = 10 * mult() * (tile.golden ? 2 : 1);
+    S.score += pts;
+    S.combo++; S.bestCombo = Math.max(S.bestCombo, S.combo);
+    S.caught++;
+    tile.el.classList.add('caught');
+    floatText(tile.x, tile.y + FIELD_TOP, '+' + pts + (tile.golden ? ' ★' : ''), false);
+    sfx.catch(tile.golden);
+    setTimeout(() => removeTile(tile), 180);
+    renderSlots(); renderHud();
+    if (S.caught >= S.word.length) completeWord();
+  } else {
+    S.combo = 0;
+    tile.el.classList.add('wrong');
+    setTimeout(() => tile.el.classList.remove('wrong'), 300);
+    floatText(tile.x, tile.y + FIELD_TOP, 'not ' + need, true);
+    sfx.wrong();
+    renderHud();
+  }
+}
+function tryKey(letter) {
+  if (S.state !== 'playing') return;
+  const need = nextNeeded();
+  if (!need) return;
+  // the lowest (most urgent) tile carrying that letter
+  const cands = S.tiles.filter(t => t.letter === letter).sort((a, b) => b.y - a.y);
+  if (letter === need) {
+    if (cands.length) { tryCatch(cands[0], false); return; }
+    // right letter, no tile carrying it yet: not a mistake, just wait
+    floatText(600, 300, 'wait for the ' + need + ' tile…', false);
+    return;
+  }
+  S.attempts++;
+  S.combo = 0;
+  if (cands.length) { const t = cands[0]; t.el.classList.add('wrong'); setTimeout(() => t.el.classList.remove('wrong'), 300); }
+  floatText(600, 300, 'need ' + need, true);
+  sfx.wrong();
+  renderHud();
+}
+
+function startWord() {
+  S.word = S.words[S.wordIdx];
+  S.caught = 0;
+  S.tiles.forEach(t => t.el.remove());
+  S.tiles = [];
+  S.spawnTimer = 0;
+  renderSlots(); renderHud();
+}
+function completeWord() {
+  const bonus = 40 + 15 * S.word.length;
+  S.score += bonus;
+  sfx.word();
+  showBanner('☀ ' + S.word + ' COMPLETE!', '+' + bonus + ' bonus — next word incoming…', 1400);
+  S.state = 'worddone';
+  S.tiles.forEach(t => t.el.remove());
+  S.tiles = [];
+  renderHud();
+}
+function nextWord() {
+  hideBanner();
+  S.wordIdx++;
+  if (S.wordIdx >= TOTAL_WORDS) { endGame(true); return; }
+  S.state = 'playing';
+  startWord();
+}
+function loseLife() {
+  S.lives--; S.combo = 0;
+  sfx.splash();
+  renderHud();
+  if (S.lives <= 0) endGame(false);
+}
+function endGame(won) {
+  S.state = won ? 'win' : 'over';
+  S.tiles.forEach(t => t.el.remove());
+  S.tiles = [];
+  hideBanner();
+  if (!won) sfx.over(); else sfx.word();
+  $('endTitle').textContent = won ? '☀ YOU CAUGHT THE RAIN!' : 'GAME OVER';
+  $('endTag').textContent = won
+    ? 'All 12 words spelled before they splashed. The sky is yours!'
+    : 'A needed letter splashed one time too many. The rain won this time.';
+  $('endScore').textContent = S.score;
+  $('endWords').textContent = Math.min(S.wordIdx + (won ? 1 : 0), TOTAL_WORDS) + '/' + TOTAL_WORDS;
+  $('endCombo').textContent = '×' + Math.max(1, Math.min(1 + Math.floor(S.bestCombo / 4), 5));
+  $('endAcc').textContent = (S.attempts ? Math.round(100 * S.hits / S.attempts) : 100) + '%';
+  $('endOverlay').classList.remove('hidden');
+  renderHud();
+}
+function startGame() {
+  rng = mulberry32(seed);
+  S.words = buildWordList();
+  S.wordIdx = 0; S.score = 0; S.combo = 0; S.bestCombo = 0; S.lives = 3;
+  S.attempts = 0; S.hits = 0; S.state = 'playing';
+  $('titleOverlay').classList.add('hidden');
+  $('endOverlay').classList.add('hidden');
+  hideBanner();
+  startWord();
+}
+
+// --- main loop ---
+function tick(ts) {
+  if (S.frozen) return;
+  const dt = Math.min(0.05, (ts - (S.lastTs || ts)) / 1000 || 0);
+  S.lastTs = ts;
+  if (S.state === 'worddone') {
+    S.bannerTimer -= dt * 1000;
+    if (S.bannerTimer <= 0) nextWord();
+  }
+  if (S.state === 'playing') {
+    S.spawnTimer -= dt * 1000;
+    if (S.spawnTimer <= 0 && S.tiles.length < 9) {
+      spawnTile();
+      S.spawnTimer = spawnInterval() * (0.75 + rng() * 0.5);
+    }
+    for (const t of [...S.tiles]) {
+      t.y += t.speed * dt;
+      t.el.style.top = t.y + 'px';
+      if (t.y >= GROUND_Y) {
+        const wasNeeded = t.letter === nextNeeded();
+        splashAt(t.x);
+        removeTile(t);
+        if (wasNeeded) { floatText(t.x, GROUND_Y + FIELD_TOP - 60, 'SPLASH! −1 ♥', true); loseLife(); }
+      }
+    }
+  }
+  requestAnimationFrame(tick);
+}
+
+// --- input ---
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  const k = e.key;
+  if (k === 'Escape') {
+    if (S.state === 'playing') { S.state = 'paused'; showBanner('❚❚ PAUSED', 'Press Esc to keep catching', 1e9); }
+    else if (S.state === 'paused') { S.state = 'playing'; hideBanner(); }
+    return;
+  }
+  if (k === 'Enter' && S.state === 'title') { startGame(); return; }
+  if (k === 'Enter' && (S.state === 'over' || S.state === 'win')) { startGame(); return; }
+  if (/^[a-zA-Z]$/.test(k)) tryKey(k.toUpperCase());
+});
+$('muteBtn').addEventListener('click', () => { muted = !muted; $('muteBtn').textContent = muted ? '🔇' : '🔊'; });
+$('startBtn').addEventListener('click', startGame);
+$('againBtn').addEventListener('click', startGame);
+
+// --- debug / shot / selftest hooks (not part of gameplay) ---
+window.__game = () => ({
+  state: S.state, word: S.word, caught: S.caught, next: nextNeeded(),
+  score: S.score, combo: S.combo, lives: S.lives, wordIdx: S.wordIdx,
+  tiles: S.tiles.map(t => t.letter + '@' + Math.round(t.y)),
+  attempts: S.attempts, hits: S.hits,
+});
+function setupShot(scene) {
+  S.frozen = true;
+  rng = mulberry32(seed);
+  if (scene === 'play') {
+    startGame();
+    S.words[0] = 'RAINBOW'; S.word = 'RAINBOW'; S.caught = 3; S.wordIdx = 0;
+    S.score = 340; S.combo = 6; S.bestCombo = 6; S.lives = 3;
+    renderSlots(); renderHud();
+    spawnTile('N', 300, 150); spawnTile('O', 700, 60); spawnTile('W', 950, 300);
+    spawnTile('B', 120, 100); spawnTile('E', 520, 40); spawnTile('T', 1080, 180);
+    spawnTile('A', 820, 360);
+  } else if (scene === 'word') {
+    startGame();
+    S.words[0] = 'CLOUD'; S.word = 'CLOUD'; S.caught = 5; S.wordIdx = 2;
+    S.score = 620; S.combo = 9; S.bestCombo = 9; S.lives = 3;
+    renderSlots(); renderHud();
+    spawnTile('R', 200, 80); spawnTile('S', 900, 200);
+    showBanner('☀ CLOUD COMPLETE!', '+115 bonus — next word incoming…', 1e9);
+  } else if (scene === 'end') {
+    startGame();
+    S.score = 1240; S.wordIdx = 6; S.lives = 0; S.bestCombo = 14; S.attempts = 50; S.hits = 43;
+    renderHud();
+    endGame(false);
+  }
+  window.__shotReady = true;
+}
+if (params.get('shot')) setupShot(params.get('shot'));
+else { renderSlots(); renderHud(); }
+if (!params.get('shot')) requestAnimationFrame(tick);
+else if (params.get('shot') === 'play' || params.get('shot') === 'word') { /* frozen frame, already rendered */ }
+
+// self-test: drive the real key path until one word completes
+if (params.get('selftest')) {
+  window.__selftest = { done: false };
+  (async () => {
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    startGame();
+    const t0 = Date.now();
+    while (Date.now() - t0 < 45000) {
+      if (S.state === 'worddone') break;
+      if (S.state !== 'playing') { await sleep(200); continue; }
+      const need = nextNeeded();
+      if (need) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: need }));
+        await sleep(120);
+      }
+      await sleep(250);
+    }
+    window.__selftest = { done: true, state: S.state, word: S.word, caught: S.caught,
+      score: S.score, hits: S.hits, attempts: S.attempts, errors: window.__errors.slice() };
+  })();
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
